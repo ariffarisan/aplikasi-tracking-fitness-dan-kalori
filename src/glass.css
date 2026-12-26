@@ -228,3 +228,10 @@ nav,#top nav{box-shadow:none}
 .card.insight>.rowb b,.card.warn b{display:flex;align-items:center;gap:6px}
 #view.enter>*{animation:rise .32s var(--ease) both}
 #view.enter>*:nth-child(2){animation-delay:.03s}#view.enter>*:nth-child(3){animation-delay:.06s}#view.enter>*:nth-child(4){animation-delay:.09s}#view.enter>*:nth-child(5){animation-delay:.12s}#view.enter>*:nth-child(6){animation-delay:.15s}#view.enter>*:nth-child(n+7){animation-delay:.18s}
+
+/* v22 ringkasan sesi */
+.sesr{display:inline-flex;align-items:center;gap:10px}
+.card.done .cstat{margin:10px 0 8px}
+.sls{margin:10px 0 12px;border-top:1px solid rgba(255,255,255,.08)}
+.sl{display:flex;flex-direction:column;gap:2px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.06);font-size:14px}
+.sl span{color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums}

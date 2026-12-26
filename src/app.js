@@ -776,10 +776,29 @@ function hintHTML(e, date, gym) {
   const warn = h.otherVar ? ` (<b>alat/posisi beda</b> dari yang kamu pilih, jadi tidak sebanding — anggap ini set pertama)` : h.other ? ' (alat tiap gym bisa terasa beda, sesuaikan)' : '';
   return `<small class="hint">Terakhir (${esc(fmtShort(h.date))})${where}${vt}${h.uni ? ' per sisi' : ''}: ${esc(h.txt)}<br>${h.otherVar ? '' : '→ ' + esc(h.tip)}${warn}</small>`;
 }
+function sessionSummary(w, date) {
+  const exs = (w.ex || []).filter(e => e.sets.some(isSet));
+  const nSet = sum(exs, e => e.sets.filter(isSet).length);
+  const vol = sum(exs, e => sum(e.sets.filter(isSet), s => s.sec > 0 ? 0 : (s.kg || 0) * (s.reps || 0)));
+  const mins = w.minutes > 0 ? w.minutes : strengthMin(w);
+  const prs = exs.filter(e => {
+    const vk = hasVar(e) ? vkey(e) : undefined, prev = bestScore(exHistory(e.id, date, w.gym, vk));
+    return prev > 0 && Math.max(...e.sets.filter(isSet).map(setScore)) > prev;
+  }).map(e => getEx(e.id).n);
+  const rows = exs.map(e => `<div class="sl"><b>${esc(getEx(e.id).n)}${hasVar(e) ? ' <small class="mut">' + esc(vtxt(e)) + '</small>' : ''}</b><span>${e.sets.filter(isSet).map(setTxt).join(' · ')}</span></div>`).join('');
+  return `<div class="card sess done" data-w="${esc(w.id)}">
+    <div class="rowb"><b>Sesi beban selesai</b><span class="mut">${esc(w.t || '')}${w.gym ? ' · ' + esc(w.gym) : ''}</span></div>
+    <div class="cstat"><div><b>${r0(mins)}</b><small>menit</small></div><div><b>${exs.length}</b><small>gerakan</small></div><div><b>${nSet}</b><small>set</small></div><div><b>${fmtN(r0(vol))}</b><small>volume kg</small></div></div>
+    <div class="fine">Terbakar ≈ <b>${r0(workoutKcal(w, date))}</b> kcal${prs.length ? ` · PR baru: <b>${esc(prs.join(', '))}</b>` : ''}</div>
+    ${rows ? `<div class="sls">${rows}</div>` : ''}
+    <div class="inl"><button class="btn sm" data-act="reopenSes" data-id="${esc(w.id)}">Buka lagi</button><button class="btn sm ghost danger" data-act="delSession" data-id="${esc(w.id)}">Hapus sesi</button></div>
+  </div>`;
+}
 function sessionCard(w, date) {
+  if (w.done) return sessionSummary(w, date);
   const run = w.startedAt, gyms = gymList();
   return `<div class="card sess" data-w="${esc(w.id)}">
-    <div class="rowb"><b>Sesi beban</b><span class="mut" id="sk-${esc(w.id)}">≈ ${r0(workoutKcal(w, date))} kcal</span></div>
+    <div class="rowb"><b>Sesi beban</b><span class="sesr"><span class="mut" id="sk-${esc(w.id)}">≈ ${r0(workoutKcal(w, date))} kcal</span><button class="btn sm pri" data-act="finishSes" data-id="${esc(w.id)}">Selesai</button></span></div>
     <label class="grow"><small>Gym (kalibrasi beban tiap gym bisa beda)</small><input class="in" data-in="g:${esc(w.id)}" data-ch="g:${esc(w.id)}" value="${esc(w.gym || '')}" placeholder="mis. Celebrity Fitness Kuningan" maxlength="40"></label>
     ${gyms.length ? `<div class="chips">${gyms.slice(0, 6).map((g, i) => `<button class="chip sm ${norm(g) === norm(w.gym || '') ? 'on' : ''}" data-act="setGym" data-id="${esc(w.id)}" data-i="${i}">${esc(g)}</button>`).join('')}</div>` : ''}
     <div class="inl wrap">
@@ -1467,6 +1486,13 @@ const ACT = {
   newSession: () => { dayW().workouts.push({ id: uid(), type: 's', t: nowHM(), minutes: 0, intensity: 1, ex: [], startedAt: null, gym: lastGym() }); touch(); render(); },
   setGym: el => { const w = findW(el.dataset.id); if (!w) return; w.gym = gymList()[+el.dataset.i] || ''; touch(); render(); },
   swapEx: el => openPicker(el.dataset.id, el.dataset.e),
+  finishSes: el => {
+    const w = findW(el.dataset.id); if (!w) return;
+    if (!(w.ex || []).some(e => e.sets.some(isSet))) { toast('Isi minimal 1 set dulu'); return; }
+    if (w.startedAt) { w.minutes = Math.max(1, r0((Date.now() - w.startedAt) / 60000)); w.startedAt = null; }
+    w.done = true; S.openSet = null; touch(); render(); window.scrollTo({ top: 0, behavior: 'smooth' }); toast('Sesi selesai');
+  },
+  reopenSes: el => { const w = findW(el.dataset.id); if (w) { w.done = false; touch(); render(); } },
   delSession: el => {
     const w = findW(el.dataset.id); if (!w) return; const id = el.dataset.id;
     const ne = (w.ex || []).length, ns = sum(w.ex || [], e => e.sets.filter(isSet).length);
