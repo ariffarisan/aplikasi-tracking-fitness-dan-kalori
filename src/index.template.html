@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#111111">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MakroMate">
+<link rel="apple-touch-icon" href="data:image/png;base64,{{ICON}}">
+<title>MakroMate – Kalori &amp; Latihan</title>
+<style>
+/*CSS*/
+</style>
+</head>
+<body>
+<div id="top">
+<header>
+  <h1><img class="logo" alt="" src="data:image/png;base64,{{MARK}}">MakroMate</h1>
+  <span id="savestate" class="pill"></span>
+</header>
+<nav>
+  <button class="tab on" data-act="tab" data-v="today"><span>{{ic:home}}</span>Dashboard</button>
+  <button class="tab" data-act="tab" data-v="food"><span>{{ic:utensils}}</span>Makan</button>
+  <button class="tab" data-act="tab" data-v="train"><span>{{ic:dumbbell}}</span>Latihan</button>
+  <button class="tab" data-act="tab" data-v="health"><span>{{ic:heart}}</span>Kesehatan</button>
+  <button class="tab" data-act="tab" data-v="coach"><span>{{ic:sparkles}}</span>Coach</button>
+</nav>
+</div>
+<div id="mode" hidden>Mode lokal: data hanya tersimpan di browser ini dan tidak ikut pindah perangkat.</div>
+<div id="datebar" hidden>
+  <button data-act="dshift" data-v="-1" aria-label="Hari sebelumnya">‹</button>
+  <button id="dlabel" data-act="dtoday">Hari ini</button>
+  <button id="dnext" data-act="dshift" data-v="1" aria-label="Hari berikutnya">›</button>
+</div>
+<main id="view"></main>
+
+<div id="fabscrim" data-act="fabClose"></div>
+<input type="file" id="quickcam" accept="image/*" capture="environment" hidden>
+<div id="fabmenu" role="menu" aria-label="Catat cepat">
+  <button class="fabi" role="menuitem" style="--i:0" data-act="quickPhoto"><b>Foto makanan</b><span>{{ic:camera}}</span></button>
+  <button class="fabi" role="menuitem" style="--i:1" data-act="quickTrain"><b>Catat beban</b><span>{{ic:dumbbell}}</span></button>
+  <button class="fabi" role="menuitem" style="--i:2" data-act="addCardio"><b>Cardio</b><span>{{ic:activity}}</span></button>
+  <button class="fabi" role="menuitem" style="--i:3" data-act="openWeight"><b>Berat badan</b><span>{{ic:scale}}</span></button>
+  <button class="fabi" role="menuitem" style="--i:4" data-act="addSupp"><b>Suplemen</b><span>{{ic:pill}}</span></button>
+  <button class="fabi" role="menuitem" style="--i:5" data-act="openHealth"><b>Kesehatan</b><span>{{ic:heart}}</span></button>
+</div>
+<button id="fab" class="fab" data-act="fab" aria-label="Catat cepat" aria-expanded="false" aria-haspopup="menu" hidden>{{ic:plus}}</button>
+<div id="modal" hidden><div id="modal-body"></div></div>
+<div id="toast" hidden></div>
+<div id="cfm" hidden role="alertdialog" aria-modal="true"><div class="cfmbox"><p id="cfmt"></p><div class="cfmb"><button class="btn" data-act="cfmNo">Batal</button><button class="btn danger" id="cfmy" data-act="cfmYes">Hapus</button></div></div></div>
+<script>
+/*EX*/
+</script>
+<script>
+/*APP*/
+</script>
+</body>
+</html>
