@@ -1865,3 +1865,19 @@ $('#quickcam').addEventListener('change', async e => {
   catch (er) { draft.err = 'Foto tidak bisa dibaca. Coba foto lain.'; drawModal(true); return; }
   ACT.analyze();
 });
+
+/* v23: ganti hari otomatis (aplikasi dibiarkan terbuka semalaman) */
+let lastDay = today();
+function rollDay() {
+  const nt = today(); if (nt === lastDay) return;
+  if (!S.profile || S.loadError || (typeof modal !== 'undefined' && modal)) return; // jangan ganti tanggal saat popup/isian terbuka; dicoba lagi nanti
+  const wasToday = S.date === lastDay;
+  lastDay = nt;
+  if (wasToday) { S.date = nt; S.wk = 0; S.enter = true; }
+  S.calM = 0; window.scrollTo(0, 0);
+  render();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') rollDay(); });
+window.addEventListener('focus', rollDay);
+window.addEventListener('pageshow', rollDay);
+setInterval(rollDay, 30000);
