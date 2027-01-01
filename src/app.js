@@ -38,7 +38,7 @@ function dayW(d = S.date) {
 /* ===================== Storage ===================== */
 const LS_KEY = 'fitai.v1';
 const Store = {
-  timers: {}, chain: {}, memory: null,
+  timers: {}, chain: {}, memory: null, dirty: {}, ver: {}, base: {}, lastPull: 0,
   lsRead() { try { const r = localStorage.getItem(LS_KEY); return r ? JSON.parse(r) : null; } catch (e) { return this.memory; } },
   lsWrite() {
     const data = { profile: S.profile, days: S.days, health: S.health };
@@ -53,13 +53,40 @@ const Store = {
       if (d.id === 'profile') S.profile = data;
       else if (d.id === 'health') S.health = data.events ? data : { events: [] };
       else if (d.id.indexOf('d-') === 0) S.days[d.id.slice(2)] = data;
+      this.base[d.id] = baseOf(d.id, data);
     });
+  },
+  // Sinkron antar perangkat: ambil perubahan dari perangkat lain (hanya dokumen yang tidak sedang diedit di sini)
+  adopt(docs) {
+    let changed = false;
+    docs.forEach(d => {
+      const key = d.id; if (this.dirty[key]) return;
+      const rd = clone(d.data() || {});
+      if (key === 'profile') { if (!deq(S.profile, rd)) { S.profile = rd; changed = true; } }
+      else if (key === 'health') { const h = rd.events ? rd : { events: [] }; if (!deq(S.health, h)) { S.health = h; changed = true; } }
+      else if (key.indexOf('d-') === 0) { if (!deq(S.days[key.slice(2)], rd)) { S.days[key.slice(2)] = rd; changed = true; } }
+      else return;
+      this.base[key] = baseOf(key, rd);
+    });
+    if (changed) softRender();
+  },
+  async pull(force) {
+    if (S.mode !== 'cloud' || !S.db) return;
+    const now = Date.now(); if (!force && now - this.lastPull < 15000) return; this.lastPull = now;
+    try { const snap = await withTimeout(S.db.collection('data/users/' + S.uid).get(), 10000); if (!(snap.metadata && snap.metadata.fromCache)) this.adopt(snap.docs); } catch (e) { /* diam: coba lagi nanti */ }
+  },
+  subscribe() {
+    try {
+      const col = S.db.collection('data/users/' + S.uid);
+      if (typeof col.onSnapshot === 'function') col.onSnapshot(snap => { if (!(snap.metadata && snap.metadata.fromCache)) this.adopt(snap.docs); }, () => {});
+    } catch (e) { /* pakai pull saat aplikasi dibuka kembali */ }
   },
   loadLocal() {
     const d = this.lsRead();
     if (d) { S.profile = d.profile || null; S.days = d.days || {}; S.health = d.health || { events: [] }; }
   },
   schedule(key, delay = 500) {
+    this.dirty[key] = true; this.ver[key] = (this.ver[key] || 0) + 1;
     clearTimeout(this.timers[key]);
     setSave('…');
     this.timers[key] = setTimeout(() => {
@@ -70,13 +97,68 @@ const Store = {
   },
   async writeNow(key) {
     if (S.mode === 'cloud') {
-      const data = key === 'profile' ? S.profile : key === 'health' ? S.health : S.days[key.slice(2)];
-      if (!data) return;
+      const cur = () => key === 'profile' ? S.profile : key === 'health' ? S.health : S.days[key.slice(2)];
+      if (!cur()) return;
+      const v = this.ver[key];
+      // baca dulu: jangan menimpa catatan yang ditambah perangkat lain (mis. iPad) sejak data ini dimuat
+      if (key !== 'profile') {
+        try {
+          const snap = await withTimeout(this.ref(key).get(), 8000);
+          if (snap && snap.exists) {
+            const r = key === 'health' ? mergeHealth(cur(), clone(snap.data()), this.base[key]) : mergeDay(cur(), clone(snap.data()), this.base[key]);
+            if (r.changed) { if (key === 'health') S.health = r.doc; else S.days[key.slice(2)] = r.doc; S.needRender = true; }
+          }
+        } catch (e) { /* lanjut menulis */ }
+      }
+      const data = cur();
       await this.ref(key).set(clone(data));
+      this.base[key] = baseOf(key, data);
+      if (this.ver[key] === v) delete this.dirty[key];
+      if (S.needRender) { S.needRender = false; softRender(); }
     } else this.lsWrite();
     setSave('ok');
   }
 };
+const DAY_LISTS = ['meals', 'supps', 'workouts'];
+function deq(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const ka = Object.keys(a), kb = Object.keys(b); if (ka.length !== kb.length) return false;
+  return ka.every(k => deq(a[k], b[k]));
+}
+function baseOf(key, d) {
+  if (key === 'health') return { events: ((d && d.events) || []).map(x => x.id) };
+  const o = {}; DAY_LISTS.forEach(k => { o[k] = ((d && d[k]) || []).map(x => x.id); }); o.wt = !!(d && d.weight != null); return o;
+}
+// gabung: item baru di server (id belum ada di sini dan belum pernah dilihat) ditambahkan; yang dihapus di sini tetap terhapus
+function mergeList(mine, theirs, seen) {
+  mine = mine || []; const have = new Set(mine.map(x => x.id)), was = new Set(seen || []);
+  const add = (theirs || []).filter(x => x && !have.has(x.id) && !was.has(x.id));
+  return add.length ? { list: mine.concat(add), changed: true } : { list: mine, changed: false };
+}
+function mergeDay(local, remote, base) {
+  const out = Object.assign({}, local); let changed = false;
+  DAY_LISTS.forEach(k => { const r = mergeList(local[k], remote[k], base && base[k]); if (r.changed) { out[k] = r.list; changed = true; } });
+  if (out.weight == null && remote.weight != null && !(base && base.wt)) { out.weight = remote.weight; changed = true; }
+  if (!out.coach && remote.coach) { out.coach = remote.coach; changed = true; }
+  return { doc: out, changed };
+}
+function mergeHealth(local, remote, base) {
+  const r = mergeList(local.events, remote.events, base && base.events);
+  return { doc: r.changed ? Object.assign({}, local, { events: r.list }) : local, changed: r.changed };
+}
+// render ulang tanpa merusak ketikan: tunda sampai kolom isian dilepas
+function softRender() {
+  const a = document.activeElement;
+  if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.closest && a.closest('#view')) {
+    if (!S.softPending) { S.softPending = true; a.addEventListener('blur', () => { S.softPending = false; setTimeout(() => render(), 60); }, { once: true }); }
+    return;
+  }
+  render();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') Store.pull(); });
+window.addEventListener('focus', () => Store.pull());
 function setSave(st) {
   S.saveState = st;
   const el = $('#savestate');
@@ -1704,7 +1786,7 @@ async function boot() {
   if (sm) { try { const lim = await sm.limits(); S.imgOK = !!(lim && lim.images); } catch (e) { S.imgOK = false; } }
   let id = null; if (um) { try { id = await um.id(); } catch (e) { id = null; } }
   try {
-    if (dbm && id) { S.mode = 'cloud'; S.db = dbm; S.uid = id; await Store.loadCloud(); }
+    if (dbm && id) { S.mode = 'cloud'; S.db = dbm; S.uid = id; await Store.loadCloud(); Store.subscribe(); }
     else { S.mode = 'local'; Store.loadLocal(); }
   } catch (e) { S.loadError = 'Server belum menjawab. Data Anda aman; coba lagi sebentar lagi.'; render(); return; }
   if (!S.profile) { render(); openSettings(true); } else render();
